@@ -82,7 +82,14 @@ container. The dev container needs Docker access (docker-outside-of-docker).
 
 ## Known limitation
 
-Files changed through the Bash tool (for example `sed -i`) are not seen as agent edits.
+Files changed through the Bash tool (for example `sed -i`) are found by comparing git's list of changed files
+after each command. They are missed when the project is not a git repository, or when the same command also
+commits them.
+
+## Git worktrees
+
+The scanner's git library does not support worktrees, so there the scan runs without git data. Issues are found as
+usual; only git-based details in SonarQube, such as who last changed a line, are missing.
 
 ## Tests
 

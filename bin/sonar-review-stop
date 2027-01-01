@@ -96,4 +96,11 @@ main() {
     sr_say "SonarQube review: no issues in the files you changed (quality gate: $GATE).$note"
   fi
 }
-sr_run main
+
+# The review itself may change .gitignore; that is not a shell edit by the agent.
+main_then_remember() {
+  main; local rc=$?
+  [[ -f "$(sr_state_dir)/$SR_SESSION.dirty" ]] && sr_dirty_update >/dev/null
+  return $rc
+}
+sr_run main_then_remember

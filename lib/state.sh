@@ -1,6 +1,7 @@
 # Per-session state under $SR_OUT_DIR/.state/ (git-ignored).
 #   <session>.touched   one absolute path per line, appended by the record hook
 #   <session>.round     the consecutive review round counter
+#   <session>.dirty     size, time and path of every changed file in git, to notice shell edits
 
 sr_state_dir() { printf '%s/.state' "$SR_OUT_DIR"; }
 
@@ -50,3 +51,24 @@ sr_lock_acquire() {
 }
 
 sr_lock_release() { rm -rf "$(sr_lock_dir "$1")"; }
+
+# sr_dirty_files: "SIZE MTIME<TAB>PATH" for every changed or new file in the repository that git does not
+# ignore. Prints nothing outside a git repository. Names with a line break are left out.
+sr_dirty_files() {
+  local root rel; root=$(git -C "$SR_PROJECT_DIR" rev-parse --show-toplevel 2>/dev/null) || return 0
+  git -C "$root" --no-optional-locks status --porcelain -z --no-renames --untracked-files=all 2>/dev/null |
+    while IFS= read -r -d '' rel; do
+      rel=${rel:3}
+      [[ $rel != *$'\n'* && -f $root/$rel ]] && printf '%s\0' "$root/$rel"
+    done | xargs -0 -r stat -c $'%s %.Y\t%n' -- | sort
+}
+
+# sr_dirty_update: remember the changed files and print the paths that differ from the last time.
+# The first call of a session only remembers.
+sr_dirty_update() {
+  local f now; f="$(sr_state_dir)/$SR_SESSION.dirty"; now=$(sr_dirty_files)
+  mkdir -p "$(sr_state_dir)" || return 1
+  [[ -f $f ]] && comm -13 "$f" <(printf '%s\n' "$now") | cut -f2- | sed '/^$/d'
+  # commands can run side by side, so replace the file in one step
+  printf '%s\n' "$now" >"$f.$$" && mv "$f.$$" "$f"
+}

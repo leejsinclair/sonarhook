@@ -22,11 +22,12 @@ tmp=$(mktemp)
 jq '
   def add_hook($event; $matcher; $cmd; $timeout):
     .hooks[$event] = ((.hooks[$event] // []) as $groups
-      | if any($groups[]?.hooks[]?; .command == $cmd) then $groups
+      | if any($groups[]?.hooks[]?; .command == $cmd)
+        then $groups | map(if $matcher and any(.hooks[]?; .command == $cmd) then .matcher = $matcher else . end)
         else $groups + [ ({hooks: [ {type: "command", command: $cmd} + (if $timeout then {timeout: $timeout} else {} end) ]}
                           + (if $matcher then {matcher: $matcher} else {} end)) ] end);
   .hooks = (.hooks // {})
-  | add_hook("PostToolUse"; "Edit|Write|MultiEdit|NotebookEdit"; "$CLAUDE_PROJECT_DIR/.claude/hooks/sonar-review/bin/sonar-review-record"; null)
+  | add_hook("PostToolUse"; "Edit|Write|MultiEdit|NotebookEdit|Bash"; "$CLAUDE_PROJECT_DIR/.claude/hooks/sonar-review/bin/sonar-review-record"; null)
   | add_hook("UserPromptSubmit"; null; "$CLAUDE_PROJECT_DIR/.claude/hooks/sonar-review/bin/sonar-review-reset"; null)
   | add_hook("Stop"; null; "$CLAUDE_PROJECT_DIR/.claude/hooks/sonar-review/bin/sonar-review-stop"; 600)
 ' "$settings" >"$tmp" && mv "$tmp" "$settings"

@@ -38,6 +38,8 @@ sr_group_files() {
   while IFS= read -r f; do
     [[ -n $f ]] || continue
     sr_path_excluded "$f" && continue
+    # the scanner does not check this itself when it runs without git data
+    git -C "$SR_PROJECT_DIR" check-ignore -q -- "$f" 2>/dev/null && continue
     kb=$(sr_project_of "$f"); key=${kb%%$'\t'*}; base=${kb#*$'\t'}
     printf '%s\t%s\t%s\n' "$key" "$base" "${f#"$base"/}"
   done | sort -t$'\t' -k1,1 -k3,3

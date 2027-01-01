@@ -17,7 +17,7 @@ All Technical Context unknowns are resolved below. Items marked **To verify** ar
 - **Decision**: A PostToolUse hook on `Edit`, `Write`, `MultiEdit` and `NotebookEdit` appends each path to a per-session state file. The Stop hook reads and clears it. A UserPromptSubmit hook clears it and the round counter.
 - **Rationale**: Works without git, matches "changed in the current turn" exactly, and costs nothing per edit.
 - **Alternatives**: `git status` or `git diff` at Stop (needs git, mixes in the developer's own uncommitted work, so it would review files the agent did not change); file hash snapshots at prompt start (more code, same result).
-- **Known limitation**: files changed by shell commands run through the Bash tool are not seen. Accepted for this version; recorded in the quickstart.
+- **Known limitation**: files changed by shell commands run through the Bash tool were not seen in the first version. Since then they are found by comparing git's changed files after each command; what is still missed is in the quickstart.
 
 ## R3. Making the agent act on the findings
 

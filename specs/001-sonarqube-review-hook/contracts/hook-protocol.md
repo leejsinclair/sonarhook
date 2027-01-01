@@ -6,7 +6,7 @@ The installer copies `bin/` and `lib/` to `.claude/hooks/sonar-review/` in the t
 {
   "hooks": {
     "PostToolUse": [
-      { "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+      { "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash",
         "hooks": [{ "type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/sonar-review/bin/sonar-review-record" }] }
     ],
     "UserPromptSubmit": [

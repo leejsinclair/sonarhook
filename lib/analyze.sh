@@ -89,6 +89,9 @@ analyze_scan() {
     docker rm -f "$cid" >/dev/null 2>&1
     return $rc
   fi
+  # In a worktree .git is a file that names a folder elsewhere. Without that folder the scanner stops, and with
+  # it mounted its git library sees an empty repository, ignores every file and reports a clean result.
+  [[ -f $base/.git ]] && scan+=("-Dsonar.scm.disabled=true")
   local mount=$base
   if sr_in_container; then mount="$SR_HOST_WORKSPACE${base#"$SR_PROJECT_DIR"}"; fi
   docker run --rm -e SONAR_TOKEN "${net[@]}" -v "$mount:/usr/src" "$SR_SCANNER_IMAGE" "${scan[@]}" 2>&1

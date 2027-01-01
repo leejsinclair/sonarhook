@@ -35,7 +35,7 @@ These procedures prove the feature end-to-end in both target environments (FR-01
 
 ## Known limitation
 
-Files changed through the Bash tool (for example `sed -i`) are not detected as agent edits.
+Files changed through the Bash tool (for example `sed -i`) are detected by comparing git's changed files after each command; they are missed outside a git repository, or when the same command commits them.
 
 ## Automated suite
 
