@@ -22,6 +22,8 @@ No Java is needed: the scanner runs as the `sonarsource/sonar-scanner-cli` image
 SonarQube Cloud only, so it is used for reading results, not for scanning.)
 Note: the Community server has no shell analyzer; shell scripts are not reviewed there.
 
+No server yet? [Run one with Docker Compose](examples/server/README.md).
+
 ## Install
 
 As a Claude Code plugin (recommended). The repository is its own marketplace:
