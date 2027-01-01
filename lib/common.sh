@@ -19,6 +19,15 @@ sr_load_input() {
 # sr_say MESSAGE: print the systemMessage output.
 sr_say() { jq -nc --arg m "$(sr_redact "$1")" '{systemMessage:$m}'; }
 
+# sr_say_once MESSAGE: like sr_say, but silent when the previous notice of this session was the
+# same, so that a machine without SonarQube is not told so after every turn.
+sr_say_once() {
+  local file; file="$(sr_state_dir)/$SR_SESSION.noticed"
+  [[ -f $file && $(<"$file") == "$1" ]] && return 0
+  mkdir -p "${file%/*}" 2>/dev/null && printf '%s' "$1" >"$file"
+  sr_say "$1"
+}
+
 # sr_run FUNCTION: run FUNCTION guarded; always exit 0.
 sr_run() {
   local fn=$1 rc=0

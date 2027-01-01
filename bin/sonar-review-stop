@@ -29,16 +29,22 @@ main() {
 
   if ! sr_resolve_server; then
     case $SR_SERVER_ERROR in
-      none-found) sr_say "SonarQube review skipped: no SonarQube server was found from inside this container. Set SONAR_REVIEW_HOST_URL (for example \"remoteEnv\": {\"SONAR_REVIEW_HOST_URL\": \"http://host.docker.internal:9000\"} in devcontainer.json)." ;;
-      *) sr_say "SonarQube review skipped: the server at $SR_SERVER_URL could not be reached (no valid SonarQube answer within ${SR_PROBE_TIMEOUT}s)." ;;
+      none-found) sr_say_once "SonarQube review skipped: no SonarQube server was found from inside this container. Set SONAR_REVIEW_HOST_URL (for example \"remoteEnv\": {\"SONAR_REVIEW_HOST_URL\": \"http://host.docker.internal:9000\"} in devcontainer.json)." ;;
+      *) sr_say_once "SonarQube review skipped: the server at $SR_SERVER_URL could not be reached (no valid SonarQube answer within ${SR_PROBE_TIMEOUT}s)." ;;
     esac
+    return 0
+  fi
+  if ! command -v sonar >/dev/null 2>&1; then
+    sr_say_once "SonarQube review skipped: the SonarQube CLI (\`sonar\`) is not installed."
     return 0
   fi
   sr_export_credentials
   if ! sr_check_auth; then
-    sr_say "SonarQube review skipped: authentication failed. Set SONAR_TOKEN (or API_TOKEN in the project's .env), or run \`sonar auth login\`."
+    sr_say_once "SonarQube review skipped: authentication failed. Set SONAR_TOKEN (or API_TOKEN in the project's .env), or run \`sonar auth login\`."
     return 0
   fi
+  # Reviews can run again, so a later outage is worth reporting.
+  rm -f "$(sr_state_dir)/$SR_SESSION.noticed"
   ISSUES='[]'; GATE=OK; PROJECTS=(); SKIPPED=()
   local key base rel cur="" curbase="" list=()
   while IFS=$'\t' read -r key base rel; do

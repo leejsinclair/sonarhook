@@ -12,7 +12,8 @@ can fix them in the same session.
 
 Anything not fixed goes into `docs/.sonar-review/tech-debt.md` (commit it). Reports go to
 `docs/.sonar-review/feedback/<date-time>.md` (git-ignored). Failures never block the session: the agent is told
-the review was skipped, timed out or failed, and why.
+the review was skipped, timed out or failed, and why. A missing server, CLI or login is reported
+once per session, not after every turn.
 
 ## Requirements
 
