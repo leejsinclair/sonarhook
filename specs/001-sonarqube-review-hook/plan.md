@@ -10,7 +10,7 @@ A set of three Claude Code hooks, written in Bash, that close the loop between t
 
 1. **Record** (PostToolUse on file-editing tools) notes which files the agent touched this turn.
 2. **Reset** (UserPromptSubmit) starts a new task: clears the touched-file list and the review-round counter.
-3. **Review** (Stop) groups the touched files by SonarQube project, runs the SonarQube CLI on them, waits for the analysis, collects the findings, saves a timestamped Markdown report, updates the tech debt register, and either lets the agent stop or returns a `block` decision whose reason carries the findings so the agent fixes them.
+3. **Review** (Stop) groups the touched files by SonarQube project, runs the Sonar scanner (as a Docker image) on them and reads results with the SonarQube CLI, waits for the analysis, collects the findings, saves a timestamped Markdown report, updates the tech debt register, and either lets the agent stop or returns a `block` decision whose reason carries the findings so the agent fixes them.
 
 The server address is resolved from configuration first, then (inside a container) by probing the host, then localhost. Every failure path ends in a short message and a normal stop.
 
@@ -20,7 +20,7 @@ See [research.md](research.md) for decisions, [data-model.md](data-model.md), [c
 
 **Language/Version**: Bash 5 (POSIX tools plus `jq` and `curl`)
 
-**Primary Dependencies**: SonarQube CLI (`sonar` 1.10+), `jq`, `curl`; Claude Code hook protocol (PostToolUse, UserPromptSubmit, Stop)
+**Primary Dependencies**: SonarQube CLI (`sonar` 1.10+) for results, projects and quality gate; Docker with the `sonarsource/sonar-scanner-cli` image for the scan; `jq`, `curl`; Claude Code hook protocol (PostToolUse, UserPromptSubmit, Stop)
 
 **Storage**: Plain files only: per-session state under `docs/.sonar-review/.state/`, reports under `docs/.sonar-review/feedback/`, register at `docs/.sonar-review/tech-debt.md`
 
@@ -32,7 +32,7 @@ See [research.md](research.md) for decisions, [data-model.md](data-model.md), [c
 
 **Performance Goals**: Feedback within 2 minutes for a small project (SC-002); the hook's own overhead beyond SonarQube analysis time is under 2 seconds
 
-**Constraints**: Never block the agent indefinitely (default maximum wait 240 s, configurable); no secrets in any output; dependencies limited to what a standard devcontainer has plus `jq`
+**Constraints**: Never block the agent indefinitely (default maximum wait 240 s, configurable); no secrets in any output; dependencies limited to what a standard devcontainer has plus `jq` and Docker access (docker-outside-of-docker); no Java
 
 **Scale/Scope**: One developer session at a time; typically 1–20 changed files per turn; monorepos with several `sonar-project.properties` files
 
@@ -74,7 +74,7 @@ lib/
 ├── server.sh                # environment detection, address resolution, status probe
 ├── project.sh               # sonar-project.properties lookup, grouping, fallback key
 ├── state.sh                 # touched files, round counter, per-project lock
-├── analyze.sh               # project creation, CLI invocation, polling, result fetch
+├── analyze.sh               # project creation, scanner container run, task polling, result fetch
 ├── severity.sh              # SonarQube severity to critical/high/low mapping
 ├── report.sh                # feedback file and agent message rendering
 ├── debt.sh                  # tech debt register read, dedupe, append
@@ -102,6 +102,8 @@ No constitution violations to justify.
 
 | ID | Command | Scope | Source |
 |----|---------|-------|--------|
+| test-all | `make test` | broad | `Makefile` |
+| test-one | `make test-one SELECT={select}` | focused | `Makefile` |
 
 ### Verification obligations
 
@@ -136,6 +138,8 @@ No constitution violations to justify.
 | VO-027 | FR-022 | The hook runs in a git project for the first time and again later | Reports go to `docs/.sonar-review/feedback/` and the register to `docs/.sonar-review/tech-debt.md`; ignore rules cover the feedback and state folders but not the register; repeating the run adds no duplicate rules | integration | planned |
 | VO-028 | FR-013, EC-02 | EC-02 (the saved-feedback location is not writable): the output folder cannot be written | The agent still receives the findings together with a note that they could not be saved, and the session continues | integration | planned |
 | VO-029 | FR-002, DC-01 | DC-01 (files under `docs/.sonar-review/` are never reviewed): the agent's only edit in a turn is to the tech debt register or another file in the output folder | No review starts | integration | planned |
+| VO-030 | FR-003, FR-010, FR-011 | The scan runs in a container: once with the host workspace path configured, once with it unset, and once outside a container | With the path set the scanner container mounts that host path; unset in a container the changed files are copied in with their relative paths preserved; outside a container the project root is mounted; in every case only the changed files are analysed and the token is not on any command line | integration | planned |
+| VO-031 | FR-013, FR-010 | Docker is not available, or the scanner image cannot be obtained | The review is skipped, the agent is told Docker or the scanner image is needed and why, and the agent is allowed to stop | integration | planned |
 
 ### Verification exemptions
 

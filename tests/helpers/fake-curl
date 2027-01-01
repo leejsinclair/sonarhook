@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Fake `curl` for address-discovery tests. Logs every requested URL to $FAKE_DIR/curl.log.
+# A URL answers {"status":"UP"} only if its host:port appears in $FAKE_DIR/up_hosts (one per line);
+# any other URL fails like a refused connection (exit 7).
+url=""; for a in "$@"; do [[ $a == http* ]] && url=$a; done
+echo "$url" >>"$FAKE_DIR/curl.log"
+hp=${url#*://}; hp=${hp%%/*}
+if grep -qx -- "$hp" "$FAKE_DIR/up_hosts" 2>/dev/null; then echo '{"id":"X","version":"26.10.0","status":"UP"}'; exit 0; fi
+exit 7

@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# UserPromptSubmit hook: a new prompt starts a new task, so forget the touched files and the round count.
+# Never prints anything and always exits 0.
+SR_ROOT=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+source "$SR_ROOT/lib/common.sh"
+source "$SR_ROOT/lib/state.sh"
+
+main() {
+  sr_touched_clear
+  sr_round_set 0
+  rm -f "$(sr_state_dir)/$SR_SESSION.reported"
+}
+sr_run main >/dev/null

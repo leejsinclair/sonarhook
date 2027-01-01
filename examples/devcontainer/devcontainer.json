@@ -1,0 +1,16 @@
+{
+  "name": "app with SonarQube review hook",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {}
+  },
+  "mounts": [
+    "source=${localEnv:HOME}/.claude,target=/home/vscode/.claude,type=bind"
+  ],
+  "remoteEnv": {
+    "SONAR_REVIEW_HOST_URL": "http://host.docker.internal:9000",
+    "SONAR_REVIEW_HOST_WORKSPACE": "${localWorkspaceFolder}"
+  }
+}

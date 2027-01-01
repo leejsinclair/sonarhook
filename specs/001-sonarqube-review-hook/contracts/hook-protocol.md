@@ -1,19 +1,19 @@
 # Contract: Hook protocol
 
-The hook registration the installer adds to the target project's `.claude/settings.json`:
+The installer copies `bin/` and `lib/` to `.claude/hooks/sonar-review/` in the target project and adds this registration to its `.claude/settings.json`:
 
 ```json
 {
   "hooks": {
     "PostToolUse": [
       { "matcher": "Edit|Write|MultiEdit|NotebookEdit",
-        "hooks": [{ "type": "command", "command": "$CLAUDE_PROJECT_DIR/bin/sonar-review-record" }] }
+        "hooks": [{ "type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/sonar-review/bin/sonar-review-record" }] }
     ],
     "UserPromptSubmit": [
-      { "hooks": [{ "type": "command", "command": "$CLAUDE_PROJECT_DIR/bin/sonar-review-reset" }] }
+      { "hooks": [{ "type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/sonar-review/bin/sonar-review-reset" }] }
     ],
     "Stop": [
-      { "hooks": [{ "type": "command", "command": "$CLAUDE_PROJECT_DIR/bin/sonar-review-stop", "timeout": 600 }] }
+      { "hooks": [{ "type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/sonar-review/bin/sonar-review-stop", "timeout": 600 }] }
     ]
   }
 }

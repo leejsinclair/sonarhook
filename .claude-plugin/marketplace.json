@@ -1,0 +1,14 @@
+{
+  "name": "sonarhook",
+  "owner": {
+    "name": "Lee Sinclair"
+  },
+  "plugins": [
+    {
+      "name": "sonar-review",
+      "source": "./",
+      "description": "SonarQube code review hook: scans changed files at the end of each turn and returns the findings to the agent."
+    }
+  ],
+  "description": "SonarQube code review hook for Claude Code"
+}

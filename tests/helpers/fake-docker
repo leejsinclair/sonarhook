@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Fake `docker` for tests. Logs every call (arguments only) to $FAKE_DIR/docker.log.
+# FAKE_DOCKER_FAIL=1 makes `run`/`start` and image pulls fail.
+set -u
+: "${FAKE_DIR:?FAKE_DIR must be set}"
+echo "$*" >>"$FAKE_DIR/docker.log"
+printf '%s\n' "$(printf %s "${SONAR_TOKEN:-}" | md5sum | cut -c1-32)" >>"$FAKE_DIR/docker.env"
+[[ "${FAKE_DOCKER_FAIL:-}" == 1 ]] && { echo "docker: failed to pull image" >&2; exit 125; }
+scan_output() {
+  echo "INFO  Scanner starting"
+  echo "INFO  ANALYSIS SUCCESSFUL"
+  echo "INFO  More about the report processing at http://localhost:9000/api/ce/task?id=fake-task-1"
+}
+case "${1:-}" in
+  run|start) scan_output ;;
+  create)    echo "fakecontainer123" ;;
+  cp) [[ ${2:-} == - ]] && tar -t >>"$FAKE_DIR/cp-files.log" 2>/dev/null ;;
+  rm|pull|info|version) ;;
+  inspect)   echo '[]' ;;
+  *) ;;
+esac

@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# Stop hook: review the files the agent changed this turn and give the findings to the agent.
+# Always exits 0; see specs/001-sonarqube-review-hook/contracts/hook-protocol.md.
+SR_ROOT=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+source "$SR_ROOT/lib/common.sh"
+for _f in state project analyze severity report debt server; do source "$SR_ROOT/lib/$_f.sh"; done
+unset _f
+
+# Globals filled by review_group: ISSUES (JSON array), GATE, PROJECTS (array).
+review_group() {
+  local key=$1 base=$2; shift 2
+  local part g why
+  if ! why=$(analyze_ensure_project "$key"); then SKIPPED+=("$key: $why"); return 0; fi
+  if ! sr_lock_acquire "$key"; then SKIPPED+=("$key: a review is already in progress for this project"); return 0; fi
+  part=$(analyze_project "$key" "$base" "$@") || { sr_lock_release "$key"; SKIPPED+=("$key: $part"); return 0; }
+  sr_lock_release "$key"
+  ISSUES=$(jq -c --argjson p "$part" '. + $p' <<<"$ISSUES")
+  g=$(analyze_gate "$key"); [[ $g == OK ]] || GATE=$g
+  PROJECTS+=("$key")
+}
+
+main() {
+  local files groups
+  files=$(sr_touched_list)
+  [[ -n $files ]] || return 0
+  sr_touched_clear
+  groups=$(sr_group_files <<<"$files")
+  [[ -n $groups ]] || return 0
+
+  if ! sr_resolve_server; then
+    case $SR_SERVER_ERROR in
+      none-found) sr_say "SonarQube review skipped: no SonarQube server was found from inside this container. Set SONAR_REVIEW_HOST_URL (for example \"remoteEnv\": {\"SONAR_REVIEW_HOST_URL\": \"http://host.docker.internal:9000\"} in devcontainer.json)." ;;
+      *) sr_say "SonarQube review skipped: the server at $SR_SERVER_URL could not be reached (no valid SonarQube answer within ${SR_PROBE_TIMEOUT}s)." ;;
+    esac
+    return 0
+  fi
+  sr_export_credentials
+  if ! sr_check_auth; then
+    sr_say "SonarQube review skipped: authentication failed. Set SONAR_TOKEN (or API_TOKEN in the project's .env), or run \`sonar auth login\`."
+    return 0
+  fi
+  ISSUES='[]'; GATE=OK; PROJECTS=(); SKIPPED=()
+  local key base rel cur="" curbase="" list=()
+  while IFS=$'\t' read -r key base rel; do
+    if [[ $key != "$cur" ]]; then
+      [[ -n $cur ]] && review_group "$cur" "$curbase" "${list[@]}"
+      cur=$key; curbase=$base; list=()
+    fi
+    list+=("$rel")
+  done <<<"$groups"
+  review_group "$cur" "$curbase" "${list[@]}"
+
+  if (( ${#PROJECTS[@]} == 0 )); then
+    local kind=skipped
+    printf '%s\n' "${SKIPPED[@]}" | grep -q 'timed out' && kind=timed-out
+    printf '%s\n' "${SKIPPED[@]}" | grep -q 'analysis failed' && kind=failed
+    sr_gitignore_ensure
+    sr_report_write '[]' 1 "not available" "$kind" "none" "$(printf '%s\n' "${SKIPPED[@]}")" >/dev/null
+    if [[ $kind == timed-out ]]; then sr_say "SonarQube review timed out: $(printf '%s; ' "${SKIPPED[@]}")"
+    elif [[ $kind == failed ]]; then sr_say "SonarQube review failed: $(printf '%s; ' "${SKIPPED[@]}")"
+    else sr_say "SonarQube review skipped: $(printf '%s; ' "${SKIPPED[@]}")"; fi
+    return 0
+  fi
+  ISSUES=$(sr_tier_issues "$ISSUES")
+  local round=$(( $(sr_round_get) + 1 )) blocking prev still outcome report msg
+  # issues already reported by the previous review and still present are unfixed: record them
+  prev=$(sr_reported_get | jq -R . | jq -sc .)
+  still=$(jq -c --argjson p "$prev" '[.[]|select(.key as $k | $p | index($k))]' <<<"$ISSUES")
+  sr_debt_add "$still" "Not fixed after review round $round"
+  sr_reported_set "$(jq -r '.[].key' <<<"$ISSUES")"
+
+  blocking=$(jq '[.[]|select(.tier=="critical" or .tier=="high")]|length' <<<"$ISSUES")
+  outcome=clean; [[ $(jq length <<<"$ISSUES") -gt 0 ]] && outcome=issues
+  sr_gitignore_ensure
+  report=$(sr_report_write "$ISSUES" "$round" "$GATE" "$outcome" "$(IFS=,; echo "${PROJECTS[*]}" | sed 's/,/, /g')" "$(printf '%s\n' "${SKIPPED[@]}")") || report=""
+  local save_note=""
+  if [[ -z $report ]]; then
+    report="(not saved)"
+    save_note=$'\n'"Note: the findings could not be saved to $SR_OUT_REL/feedback (folder not writable); this message is the only copy."
+  fi
+
+  if [[ $outcome == issues ]]; then sr_round_set "$round"; else sr_round_set 0; fi
+  local note="$save_note"; (( ${#SKIPPED[@]} )) && note+=$'\n'"Skipped projects: $(printf '%s; ' "${SKIPPED[@]}")"
+  if (( blocking > 0 && round > SR_MAX_ROUNDS )); then
+    sr_debt_add "$ISSUES" "Not fixed after $SR_MAX_ROUNDS review rounds; round limit reached"
+    sr_say "SonarQube review: round limit ($SR_MAX_ROUNDS) reached with $blocking critical/high issue(s) still open; recorded in docs/.sonar-review/tech-debt.md. Report: $report"
+  elif (( blocking > 0 )); then
+    jq -nc --arg r "$(sr_redact "$(sr_render_message "$ISSUES" "$round" "$SR_MAX_ROUNDS" "$report")$note")" '{decision:"block",reason:$r}'
+  elif [[ $outcome == issues ]]; then
+    local low; low=$(jq -c '[.[]|select(.tier=="low")]' <<<"$ISSUES")
+    sr_debt_add "$low" "Low severity, recorded without action"
+    sr_say "SonarQube review: $(jq length <<<"$low") low issues recorded in docs/.sonar-review/tech-debt.md (no action required). Report: $report$note"
+  elif [[ $GATE == OK ]]; then
+    sr_say "SonarQube review passed: no issues in the files you changed.$note"
+  else
+    sr_say "SonarQube review: no issues in the files you changed (quality gate: $GATE).$note"
+  fi
+}
+sr_run main

@@ -1,0 +1,7 @@
+{
+  "name": "sonar-review",
+  "version": "0.1.0",
+  "description": "Reviews the files Claude changes with SonarQube at the end of each turn and feeds the findings back to the agent.",
+  "author": { "name": "Lee Sinclair" },
+  "keywords": ["sonarqube", "code-review", "hooks", "devcontainer"]
+}

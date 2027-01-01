@@ -16,7 +16,9 @@ All data is held in plain files. Paths are relative to the target project root. 
 
 State transitions: `started → (skipped | timed-out | failed | clean | issues)`. `issues` leads to `block` when any critical or high issue exists, otherwise to `allow-stop`.
 
-## Session State (`OUT/.state/<session_id>.json`, git-ignored)
+## Session State (`OUT/.state/<session_id>.*`, git-ignored)
+
+Implemented as small files per session so that parallel hook calls cannot corrupt them: `.touched` (one path per line, appended), `.round` (integer) and `.reported` (issue keys of the previous review).
 
 | Field | Rule |
 |-------|------|

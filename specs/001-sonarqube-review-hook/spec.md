@@ -24,6 +24,7 @@
 - Q: Where are the feedback files and the tech debt register stored, and are they committed? → A: In a `docs/.sonar-review/` folder: date-stamped feedback files in `docs/.sonar-review/feedback/` (git-ignored) and the register at `docs/.sonar-review/tech-debt.md` (committed).
 - Q: When no sonar-project.properties file is found, which folder name is the fallback project name? → A: The repository root folder name, so all files without a properties file share one project.
 - Q: What resets the consecutive review-round counter? → A: Either a review that finds no issues for the changed files, or the developer sending a new prompt, whichever comes first.
+- Q: How are files analysed, given the CLI's analysis command is Cloud-only? → A: The standard Sonar scanner runs as a Docker image against only the changed files (no Java installed); the devcontainer definition supplies the host workspace path so the container can mount it, with a copy-in fallback; the CLI reads results.
 - Q: If a review finds only low-severity issues (Low/Info), should the agent be made to continue? → A: No. The agent is made to continue only when critical or high issues are present; low-only findings are saved in the feedback file and added to the tech debt register without forcing another turn.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -112,7 +113,7 @@ When SonarQube is down, credentials are missing or invalid, the analysis takes t
 
 - **FR-001**: The system MUST run automatically as a Claude Code hook once when the agent finishes its turn (not after each individual edit), without the developer invoking it manually.
 - **FR-002**: The system MUST only start a review when the agent changed at least one project file during the current turn.
-- **FR-003**: The system MUST submit only the files changed in the current agent turn to the SonarQube server on port 9000 for analysis using the SonarQube CLI, and MUST NOT report findings for files the agent did not change.
+- **FR-003**: The system MUST submit only the files changed in the current agent turn to the SonarQube server on port 9000 for analysis, and MUST NOT report findings for files the agent did not change.
 - **FR-020**: The system MUST determine the SonarQube project for each changed file from the closest sonar-project.properties file found searching upward from that file, MUST group changed files by the project they resolve to and analyse each project separately, and MUST fall back to the repository root folder name (one shared project for all such files) when no properties file is found.
 - **FR-021**: When a resolved project does not exist on the server, the system MUST create it if the credentials permit; otherwise it MUST skip that project, continue with any others, and state the reason in the feedback.
 - **FR-004**: The system MUST wait for the submitted analysis to complete, checking its status at regular intervals where completion is not immediate, and MUST stop waiting after a configurable maximum time.
@@ -156,7 +157,7 @@ When SonarQube is down, credentials are missing or invalid, the analysis takes t
 ## Assumptions
 
 - A SonarQube server is already running and reachable on port 9000 on the developer's machine; installing or administering it is out of scope.
-- The SonarQube CLI is already installed and the developer has an access token, available either in the project's environment file or in the CLI's stored login.
+- The SonarQube CLI is already installed and the developer has an access token, available either in the project's environment file or in the CLI's stored login. The CLI's own analysis command is not available for a self-hosted server, so files are analysed by the standard Sonar scanner run as a container image through Docker, which the host (and a devcontainer, through docker-outside-of-docker) must provide; the CLI is used to read results, create projects and read the quality gate.
 - The project is analysed under a project key that is either configured by the developer or derived from the repository root folder name; creating projects in SonarQube is handled automatically only if the credentials permit it.
 - Feedback files and the tech debt register live under `docs/.sonar-review/` at the project root; feedback files are git-ignored and the register is committed.
 - The devcontainer may be defined with a container-compose setup that shares the developer's Claude Code settings and runs alongside the SonarQube containers; the hook must work with such a definition, and where neither configuration nor discovery finds a server, the developer is told how to set the address.

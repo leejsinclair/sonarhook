@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Fake `date`: when FAKE_NOW is set, every call reports that instant instead of the current time.
+if [[ -n ${FAKE_NOW:-} && " $* " != *" -d "* ]]; then exec /usr/bin/date -d "$FAKE_NOW" "$@"; fi
+exec /usr/bin/date "$@"

@@ -1,0 +1,9 @@
+services:
+  app:
+    image: mcr.microsoft.com/devcontainers/base:ubuntu
+    command: sleep infinity
+    volumes:
+      - ..:/workspaces/${localWorkspaceFolderBasename}:cached
+    # On Linux hosts, make host.docker.internal resolve to the host.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

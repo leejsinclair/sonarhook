@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Fake `sonar` CLI for tests. State lives in $FAKE_DIR (set by the test).
+#   issues.json   array of issue objects as `sonar list issues` returns them
+#   gate          OK or ERROR (default OK)
+#   ce_sequence   one status per line, consumed per `api get /api/ce/task` call; last repeats
+#   ce_error      error message returned with FAILED
+#   projects      project keys that exist (one per line)
+#   project_create  status of projects/create: ok (default), 401, 403
+#   auth          set to "bad" to answer every call with an auth failure
+# Every call is logged (arguments only, never environment) to $FAKE_DIR/sonar.log.
+set -u
+: "${FAKE_DIR:?FAKE_DIR must be set}"
+echo "$*" >>"$FAKE_DIR/sonar.log"
+# which credentials/server reached the CLI (token as a hash, never in clear)
+printf '%s %s\n' "$(printf %s "${SONARQUBE_CLI_TOKEN:-}" | md5sum | cut -c1-32)" "${SONARQUBE_CLI_SERVER:-}" >>"$FAKE_DIR/sonar.env"
+
+[[ "$(cat "$FAKE_DIR/auth" 2>/dev/null)" == bad ]] && { echo "Access denied (HTTP 401). The token ${SONARQUBE_CLI_TOKEN:-<none>} was rejected." >&2; exit 1; }
+
+arg() { local k=$1; shift; while (($#)); do [[ $1 == "$k" ]] && { echo "${2:-}"; return; }; shift; done; }
+
+case "$1 ${2:-}" in
+  "api get")
+    path=$3
+    case $path in
+      /api/authentication/validate) echo '{"valid":true}' ;;
+      /api/ce/task*)
+        f=$FAKE_DIR/ce_sequence; n=$(cat "$FAKE_DIR/ce_count" 2>/dev/null || echo 0)
+        st=$(sed -n "$((n+1))p" "$f" 2>/dev/null); [[ -z $st ]] && st=$(tail -n1 "$f" 2>/dev/null)
+        echo $((n+1)) >"$FAKE_DIR/ce_count"; st=${st:-SUCCESS}
+        if [[ $st == FAILED ]]; then
+          printf '{"task":{"status":"FAILED","errorMessage":"%s"}}\n' "$(cat "$FAKE_DIR/ce_error" 2>/dev/null || echo "Report processing failed")"
+        else printf '{"task":{"status":"%s","errorMessage":null}}\n' "$st"; fi ;;
+      /api/projects/search*)
+        key=${path#*projects=}; key=${key%%&*}
+        if grep -qx "$key" "$FAKE_DIR/projects" 2>/dev/null; then
+          printf '{"paging":{"total":1},"components":[{"key":"%s"}]}\n' "$key"
+        else printf '{"paging":{"total":0},"components":[]}\n'; fi ;;
+      *) echo '{}' ;;
+    esac ;;
+  "api post")
+    case $3 in
+      /api/projects/create)
+        mode=$(cat "$FAKE_DIR/project_create" 2>/dev/null || echo ok)
+        if [[ $mode == ok ]]; then
+          key=$(printf '%s' "$5" | jq -r .project); echo "$key" >>"$FAKE_DIR/projects"
+          printf '{"project":{"key":"%s"}}\n' "$key"
+        else echo "Access denied (HTTP $mode)." >&2; exit 1; fi ;;
+      *) echo '{}' ;;
+    esac ;;
+  "list issues")
+    proj=$(arg -p "$@"); echo "     Using project key: $proj"
+    [[ -f $FAKE_DIR/issues.json ]] || echo '[]' >"$FAKE_DIR/issues.json"
+    jq -n --slurpfile i "$FAKE_DIR/issues.json" --arg p "$proj" \
+      '{total:($i[0]|length),issues:[$i[0][]|select(.project==$p or .project==null)]}' ;;
+  "quality-gate status")
+    proj=$(arg -p "$@"); g=$(cat "$FAKE_DIR/gate" 2>/dev/null || echo OK)
+    echo "     Using project key: $proj"; printf '{"qualityGate":{"status":"%s","project":"%s","branch":"main","conditions":[]}}\n' "$g" "$proj" ;;
+  *) echo "fake-sonar: unsupported: $*" >&2; exit 2 ;;
+esac

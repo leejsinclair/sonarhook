@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# PostToolUse hook (Edit|Write|MultiEdit|NotebookEdit): remember which file the agent touched.
+# Never prints anything and always exits 0.
+SR_ROOT=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+source "$SR_ROOT/lib/common.sh"
+source "$SR_ROOT/lib/state.sh"
+
+main() {
+  local path
+  path=$(jq -r '.tool_input.file_path // .tool_input.notebook_path // empty' <<<"$SR_INPUT")
+  [[ -n $path ]] || return 0
+  [[ $path == /* ]] || path="$SR_PROJECT_DIR/$path"
+  sr_path_excluded "$path" && return 0
+  sr_touched_add "$path"
+}
+sr_run main >/dev/null
